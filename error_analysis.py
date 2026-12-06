@@ -44,6 +44,7 @@ DEFAULT_SAMPLE = [
 
 
 def load_runs(pairs, test):
+    """Read each run's saved test predictions, sorted by sentence index."""
     runs = {}
     for pair in pairs:
         label, name = pair.split("=", 1)
@@ -61,6 +62,7 @@ def md_table(header, rows, left=1):
 
 
 def error_types(runs, test, top=6):
+    """Most common true -> predicted confusions per run, and the Background <-> Objective share."""
     lines = []
     for label, (idx, pred) in runs.items():
         y = test.labels[idx]
@@ -76,6 +78,7 @@ def error_types(runs, test, top=6):
 
 
 def abstract_label_sets(test):
+    """Set of labels that occur in each test abstract."""
     sets = {}
     for a, y in zip(test.abstract_ids, test.labels):
         sets.setdefault(a, set()).add(int(y))
@@ -118,6 +121,7 @@ def merged_scores(runs, test):
     from sklearn.metrics import accuracy_score, f1_score
 
     def merge(a):
+        """Map Objective to Background, to score the 4-class version without retraining."""
         return np.where(a == OBJ, BG, a)
 
     rows = []
@@ -134,11 +138,13 @@ def merged_scores(runs, test):
 
 
 def position_bins(test, idx, max_pos=10):
+    """Sentence position (1-based), with positions above max_pos grouped into one '11+' bin."""
     pos = test.sentence_ids[idx] + 1
     return np.minimum(pos, max_pos + 1)  # last bin = "11+"
 
 
 def error_by_position(runs, test, out_png, max_pos=10):
+    """Error rate per sentence position for each run; saves the figure and returns a table."""
     bins = list(range(1, max_pos + 2))
     names = [str(b) for b in bins[:-1]] + [f"{max_pos + 1}+"]
     rates = {}
@@ -178,6 +184,7 @@ def error_by_position(runs, test, out_png, max_pos=10):
 
 
 def agreement(runs, test, n_examples, seed):
+    """How many models are wrong on each sample sentence, and examples that every model gets wrong."""
     labels = list(runs)
     idx0 = runs[labels[0]][0]
     for l in labels[1:]:
@@ -215,6 +222,7 @@ def agreement(runs, test, n_examples, seed):
 
 
 def main(argv=None):
+    """Run every analysis on the saved predictions and write results/error_analysis/report.md."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--full", nargs="+", default=DEFAULT_FULL, help='"Label=results_dir" on the whole test set')
     ap.add_argument("--sample", nargs="+", default=DEFAULT_SAMPLE, help='"Label=results_dir" on the LLM sample')

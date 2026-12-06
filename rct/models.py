@@ -15,6 +15,10 @@ from rct.data import NUM_CLASSES, PAD_ID
 
 
 def make_embedding(vocab_size, emb_dim, pretrained=None, freeze=False) -> nn.Embedding:
+    """Embedding layer with padding row 0; optionally initialised from pretrained vectors (e.g. GloVe).
+
+    With freeze=True the pretrained vectors stay fixed; otherwise they are fine-tuned.
+    """
     emb = nn.Embedding(vocab_size, emb_dim, padding_idx=PAD_ID)
     if pretrained is not None:
         emb.weight.data.copy_(torch.as_tensor(pretrained))
@@ -35,6 +39,11 @@ class TextCNN(nn.Module):
         self.fc = nn.Linear(n_filters * len(filter_widths) + pos_dim, num_classes)
 
     def forward(self, ids, lengths, pos):
+        """Return (B, NUM_CLASSES) logits for a batch of token ids plus position features.
+
+        Each filter width gives n_filters feature maps; max-pooling over time keeps the strongest
+        match per filter, so the model detects key phrases wherever they occur in the sentence.
+        """
         if ids.size(1) < self.min_len:  # sentences shorter than the widest filter
             ids = nn.functional.pad(ids, (0, self.min_len - ids.size(1)), value=PAD_ID)
         x = self.embedding(ids).transpose(1, 2)  # (B, E, L)
@@ -65,6 +74,12 @@ class BiLSTM(nn.Module):
         )
 
     def forward(self, ids, lengths, pos):
+        """Return (B, NUM_CLASSES) logits for a batch of token ids plus position features.
+
+        Padding is packed away so it never enters the recurrence. The sentence vector is either the
+        last forward and backward hidden states, or an attention-weighted average of all outputs
+        (Bahdanau-style additive attention, with padded positions masked out).
+        """
         x = self.emb_dropout(self.embedding(ids))
         packed = pack_padded_sequence(x, lengths.cpu(), batch_first=True, enforce_sorted=False)
         out, (h, _) = self.lstm(packed)
@@ -80,4 +95,5 @@ class BiLSTM(nn.Module):
 
 
 def count_params(model: nn.Module) -> int:
+    """Number of trainable parameters (frozen embeddings are not counted)."""
     return sum(p.numel() for p in model.parameters() if p.requires_grad)

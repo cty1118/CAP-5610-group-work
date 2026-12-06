@@ -38,6 +38,7 @@ MODEL_DEFAULTS = {  # proposal "Start" column; None in args means "use this"
 
 
 def parse_args(argv=None):
+    """Parse command-line options and fill in the per-model defaults (dropout, gradient clipping)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, choices=["cnn", "lstm"])
     ap.add_argument("--name", help="run name (default: built from the hyperparameters)")
@@ -86,6 +87,7 @@ def parse_args(argv=None):
 
 
 def default_name(a) -> str:
+    """Build a run name from the hyperparameters, e.g. cnn_glove_w234_f100_d0.3_lr0.001."""
     emb = "glove" if a.embedding == "glove" else f"rand{a.emb_dim}"
     if a.model == "cnn":
         arch = f"w{a.filter_widths.replace(',', '')}_f{a.n_filters}"
@@ -100,6 +102,7 @@ def default_name(a) -> str:
 
 
 def pick_device(name: str) -> torch.device:
+    """Use the requested device, or pick CUDA, then Apple MPS, then CPU."""
     if name != "auto":
         return torch.device(name)
     if torch.cuda.is_available():
@@ -110,12 +113,14 @@ def pick_device(name: str) -> torch.device:
 
 
 def set_seed(seed: int):
+    """Seed Python, NumPy and PyTorch so runs are repeatable."""
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
 
 
 def make_tensors(split, vocab, max_len, use_pos):
+    """Encode one split as (token ids, lengths, position features, labels) tensors."""
     ids, lengths = encode(split.texts, vocab, max_len)
     pos = position_features(split) if use_pos else np.zeros((len(split), 0), dtype=np.float32)
     return TensorDataset(torch.from_numpy(ids), torch.from_numpy(lengths),
@@ -124,6 +129,7 @@ def make_tensors(split, vocab, max_len, use_pos):
 
 @torch.no_grad()
 def predict(model, loader, device) -> np.ndarray:
+    """Predicted class index for every sentence in the loader (no gradients)."""
     model.eval()
     preds = []
     for ids, lengths, pos, _ in loader:
@@ -133,6 +139,7 @@ def predict(model, loader, device) -> np.ndarray:
 
 
 def build_model(args, vocab):
+    """Create a TextCNN or BiLSTM from the arguments, loading GloVe vectors if requested."""
     pretrained = load_glove(args.glove_path, vocab, dim=300, seed=args.seed) if args.embedding == "glove" else None
     common = dict(vocab_size=len(vocab), emb_dim=args.emb_dim, dropout=args.dropout,
                   pos_dim=0 if args.no_position else POS_DIM, pretrained=pretrained, freeze_emb=args.freeze_emb)
@@ -143,6 +150,11 @@ def build_model(args, vocab):
 
 
 def run(argv=None) -> dict:
+    """Train one configuration with early stopping on validation macro-F1 and save its results.
+
+    The best epoch's weights are restored before scoring. The test set is scored only with
+    --eval-test, which is used once per model, for the final configuration.
+    """
     args = parse_args(argv)
     set_seed(args.seed)
     device = pick_device(args.device)

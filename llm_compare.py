@@ -80,6 +80,7 @@ SCHEMA = {
 
 
 def load_env(path=ROOT / ".env"):
+    """Read KEY=VALUE lines from the git-ignored .env file into the environment (no overwrite)."""
     if path.exists():
         for line in path.read_text().splitlines():
             k, _, v = line.partition("=")
@@ -88,6 +89,7 @@ def load_env(path=ROOT / ".env"):
 
 
 def group_by_abstract(split):
+    """Map abstract id -> list of row indices, in sentence order."""
     groups = {}
     for i, a in enumerate(split.abstract_ids):
         groups.setdefault(a, []).append(i)
@@ -109,6 +111,7 @@ def sample_abstracts(test, n, seed):
 
 
 def item_text(split, i, with_position):
+    """Sentence text, optionally prefixed with its position, e.g. '(sentence 3 of 12)'."""
     text = split.texts[i]
     if with_position:
         return f"(sentence {split.sentence_ids[i] + 1} of {split.total_lines[i]}) {text}"
@@ -116,6 +119,10 @@ def item_text(split, i, with_position):
 
 
 def build_instructions(setting, train, shots, seed):
+    """System instructions: task description, label guide, and optional k labelled example abstracts.
+
+    Examples come from the training split only, chosen with a fixed seed, so no test data leaks in.
+    """
     parts = [TASK[setting], LABEL_GUIDE]
     if shots:
         groups = group_by_abstract(train)
@@ -144,6 +151,7 @@ def build_requests(setting, test, sample_ids, batch_size, seed):
 
 
 def request_input(setting, test, rows):
+    """Numbered sentences for one request; position is shown only in the sentence setting."""
     pos = setting == "sentence"
     return "\n".join(f"[{n}] {item_text(test, i, pos)}" for n, i in enumerate(rows, 1))
 
@@ -171,6 +179,11 @@ def call_model(client, args, instructions, text, n_items):
 
 
 def run_llm(args, splits):
+    """Label the fixed test sample with the LLM and save predictions in the shared results format.
+
+    Responses are appended to a cache file as they arrive, so an interrupted run resumes
+    without paying for requests that already succeeded.
+    """
     from openai import OpenAI
 
     load_env()
@@ -202,6 +215,7 @@ def run_llm(args, splits):
     lock = threading.Lock()
 
     def work(req):
+        """Send one request, cache the answer, and return it (runs in a worker thread)."""
         text = request_input(args.setting, test, req["rows"])
         labels, usage = call_model(client, args, instructions, text, len(req["rows"]))
         rec = {"key": req["key"], "rows": req["rows"],
@@ -265,6 +279,7 @@ def score_baselines(names, splits, n, seed):
 
 
 def main(argv=None):
+    """Parse arguments, then run the LLM and/or re-score saved baselines on the same sample."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", help="OpenAI model id, e.g. gpt-6.2-sol or gpt-6-luna")
     ap.add_argument("--setting", choices=["sentence", "abstract"], default="abstract")

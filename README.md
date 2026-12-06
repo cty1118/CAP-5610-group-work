@@ -15,7 +15,7 @@ We compare MLP (TF-IDF), TextCNN, BiLSTM and fine-tuned BiomedBERT, plus a curre
 | Method 4: BiomedBERT | Minghao | done: LR / epochs / max_len sweep on a 30k subset, DistilBERT and BERT-base comparisons, position ablation, test scored |
 | LLM comparison (gpt-6.2-sol) | Tianyu | done, on a 200-abstract test sample |
 | Error analysis, confidence intervals | Both | done for all four models and the LLM |
-| Final slides and report | Both | to do |
+| Final slides and report | Both | slides done; report being finalized |
 
 ## Results so far
 

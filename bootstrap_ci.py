@@ -32,10 +32,16 @@ DEFAULT_RUNS = [
 
 
 def macro_f1(y, p):
+    """Macro-F1 in percent over the five labels."""
     return 100 * f1_score(y, p, average="macro", labels=range(5), zero_division=0)
 
 
 def main(argv=None):
+    """Compute bootstrap 95% CIs for each run and paired differences against the reference run.
+
+    Each resample draws whole abstracts with replacement; every run is scored on the same
+    resample, so the difference interval accounts for the runs being evaluated on the same data.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", nargs="+", default=DEFAULT_RUNS, help='"Label=results_dir" pairs')
     ap.add_argument("--reference", default="BiLSTM", help="label every other run is compared against")
